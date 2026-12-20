@@ -20,6 +20,8 @@ jobs:
     runs-on: windows-latest
     env:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
