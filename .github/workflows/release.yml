@@ -1,0 +1,54 @@
+name: Windows Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag, for example v1.0.0"
+        required: true
+        default: "v1.0.0"
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements-build.txt
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-build.txt
+      - name: Build executable
+        run: python build_exe.py
+      - name: Prepare release files
+        shell: pwsh
+        run: |
+          $exe = "dist\昆仑触摸屏地址表生成器.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Missing executable: $exe" }
+          New-Item -ItemType Directory -Path release-assets -Force | Out-Null
+          $name = "touchscreen-address-table-$env:RELEASE_TAG-windows-x64.exe"
+          Copy-Item -LiteralPath $exe -Destination "release-assets\$name"
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets\$name").Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -LiteralPath "release-assets\$name.sha256" -Encoding ascii
+      - name: Create or update release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view $env:RELEASE_TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:RELEASE_TAG release-assets/* --clobber
+          } else {
+            gh release create $env:RELEASE_TAG release-assets/* --generate-notes --title "昆仑触摸屏地址表生成器 $env:RELEASE_TAG"
+          }
